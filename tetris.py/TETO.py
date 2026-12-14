@@ -45,9 +45,10 @@ KLASOR_YOLU = KAYNAK_KLASORU
 def kaynak_yolu_bul(dosya_adi):
     """Önce uygulama yanındaki klasöre, yoksa gömülü kaynak klasörüne bakar."""
     for kok in (UYGULAMA_KLASORU, KAYNAK_KLASORU):
-        yol = os.path.join(kok, dosya_adi)
-        if os.path.exists(yol):
-            return yol
+        for alt in ("", "images", "musics"):
+            yol = os.path.join(kok, alt, dosya_adi) if alt else os.path.join(kok, dosya_adi)
+            if os.path.exists(yol):
+                return yol
     return None
 
 
@@ -279,15 +280,17 @@ class SesYoneticisi:
         tum_sesler = []
         gorulen_yollar = set()
         for kok in (UYGULAMA_KLASORU, KAYNAK_KLASORU):
-            try:
-                for dosya in sorted(os.listdir(kok)):
-                    if dosya.lower().endswith((".mp3", ".wav", ".ogg", ".flac", ".m4a")):
-                        tam_yol = os.path.abspath(os.path.join(kok, dosya))
-                        if tam_yol not in gorulen_yollar:
-                            gorulen_yollar.add(tam_yol)
-                            tum_sesler.append(tam_yol)
-            except Exception:
-                pass
+            for alt in ("", "musics"):
+                taranacak = os.path.join(kok, alt) if alt else kok
+                try:
+                    for dosya in sorted(os.listdir(taranacak)):
+                        if dosya.lower().endswith((".mp3", ".wav", ".ogg", ".flac", ".m4a")):
+                            tam_yol = os.path.abspath(os.path.join(taranacak, dosya))
+                            if tam_yol not in gorulen_yollar:
+                                gorulen_yollar.add(tam_yol)
+                                tum_sesler.append(tam_yol)
+                except Exception:
+                    pass
 
         sfx_turleri = (
             "clear", "startup", "drop", "tetris",
@@ -1101,14 +1104,16 @@ class TetrisApp:
             )
         }
         for kok in (UYGULAMA_KLASORU, KAYNAK_KLASORU):
-            try:
-                for dosya in sorted(os.listdir(kok)):
-                    if dosya.lower() in spell_dosyalari:
-                        continue
-                    if dosya.lower().endswith((".jpg", ".jpeg", ".png")):
-                        return os.path.join(kok, dosya)
-            except Exception:
-                pass
+            for alt in ("", "images"):
+                taranacak = os.path.join(kok, alt) if alt else kok
+                try:
+                    for dosya in sorted(os.listdir(taranacak)):
+                        if dosya.lower() in spell_dosyalari:
+                            continue
+                        if dosya.lower().endswith((".jpg", ".jpeg", ".png")):
+                            return os.path.join(taranacak, dosya)
+                except Exception:
+                    pass
         return None
 
     def _pil_beyaz_kenar_temizle(self, rgba_img):
