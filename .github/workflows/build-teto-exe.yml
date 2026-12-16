@@ -1,4 +1,4 @@
-name: Build TETO (Windows & Linux)
+name: Build T3T0 (Windows & Linux)
 
 on:
   push:
@@ -27,15 +27,15 @@ jobs:
           python -m pip install --upgrade pip
           pip install pygame pillow pyinstaller
 
-      - name: Build TETO.exe with PyInstaller
+      - name: Build T3T0.exe with PyInstaller
         working-directory: tetris.py
-        run: pyinstaller --noconfirm TETO.spec
+        run: pyinstaller --noconfirm T3T0.spec
 
-      - name: Upload TETO.exe artifact
+      - name: Upload T3T0.exe artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TETO-Windows-exe
-          path: tetris.py/dist/TETO.exe
+          name: T3T0-Windows-exe
+          path: tetris.py/dist/T3T0.exe
           if-no-files-found: error
 
   build-linux:
@@ -59,15 +59,15 @@ jobs:
           python -m pip install --upgrade pip
           pip install pygame pillow pyinstaller
 
-      - name: Build TETO Linux binary with PyInstaller
+      - name: Build T3T0 Linux binary with PyInstaller
         working-directory: tetris.py
-        run: pyinstaller --noconfirm TETO.spec
+        run: pyinstaller --noconfirm T3T0.spec
 
-      - name: Upload TETO Linux artifact
+      - name: Upload T3T0 Linux artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TETO-Linux-x86_64
-          path: tetris.py/dist/TETO
+          name: T3T0-Linux-x86_64
+          path: tetris.py/dist/T3T0
           if-no-files-found: error
 
   release:
@@ -78,19 +78,19 @@ jobs:
       - name: Download Windows artifact
         uses: actions/download-artifact@v4
         with:
-          name: TETO-Windows-exe
+          name: T3T0-Windows-exe
           path: release-assets
 
       - name: Download Linux artifact
         uses: actions/download-artifact@v4
         with:
-          name: TETO-Linux-x86_64
+          name: T3T0-Linux-x86_64
           path: release-assets/linux
 
       - name: Prepare release filenames
         run: |
-          mv release-assets/linux/TETO release-assets/TETO-Linux-x86_64
-          chmod +x release-assets/TETO-Linux-x86_64
+          mv release-assets/linux/T3T0 release-assets/T3T0-Linux-x86_64
+          chmod +x release-assets/T3T0-Linux-x86_64
           rmdir release-assets/linux
 
       - name: Create GitHub Release
@@ -98,5 +98,5 @@ jobs:
         with:
           generate_release_notes: true
           files: |
-            release-assets/TETO.exe
-            release-assets/TETO-Linux-x86_64
+            release-assets/T3T0.exe
+            release-assets/T3T0-Linux-x86_64

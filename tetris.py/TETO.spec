@@ -22,7 +22,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='TETO',
+    name='T3T0',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

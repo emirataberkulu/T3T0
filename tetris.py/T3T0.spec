@@ -5,7 +5,7 @@ a = Analysis(
     ['TETO.py'],
     pathex=[],
     binaries=[],
-    datas=[('*.mp3', '.'), ('*.png', '.'), ('*.gif', '.'), ('*.jpg', '.'), ('skorlar.json', '.')],
+    datas=[('musics', 'musics'), ('images', 'images'), ('skorlar.json', '.')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
