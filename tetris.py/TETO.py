@@ -2022,21 +2022,31 @@ class TetrisApp:
         for mod_adi in ("40_satir", "4_dakika", "sinirsiz"):
             mod_listesi = gruplar.pop(mod_adi, [])
             mod_listesi.sort(key=self._mod_skor_sirala_anahtari, reverse=True)
-            yeni_skorlar.extend(mod_listesi[:10])
+            yeni_skorlar.extend(mod_listesi)
         for mod_listesi in gruplar.values():
             mod_listesi.sort(key=self._mod_skor_sirala_anahtari, reverse=True)
-            yeni_skorlar.extend(mod_listesi[:10])
+            yeni_skorlar.extend(mod_listesi)
 
         with open(SKOR_DOSYASI, "w", encoding="utf-8") as f:
             json.dump(yeni_skorlar, f, ensure_ascii=False, indent=2)
 
-    def skor_tablosu_menusu(self):
+    def skor_tablosu_menusu(self, filtre_mod=None):
         self.ekrani_temizle()
         self.mevcut_ekran = "skorlar"
         self.container.configure(bg='#1e1e1e', padx=self._px(20), pady=self._px(20))
 
+        mod_tanimlari = [
+            ("40_satir", "40 SATIR", "#00F000"),
+            ("4_dakika", "4 DAKİKA", "#F0A000"),
+            ("sinirsiz", "SINIRSIZ", "#00F0F0"),
+        ]
+        secili_modlar = [m for m in mod_tanimlari if filtre_mod is None or m[0] == filtre_mod]
+        if not secili_modlar:
+            secili_modlar = mod_tanimlari
+
+        ana_baslik = "SKOR TABLOSU" if filtre_mod is None else f"{secili_modlar[0][1]} SKORLARI"
         tk.Label(
-            self.container, text="TOP 3 SKOR", font=("Arial", self._px(20), "bold"),
+            self.container, text=ana_baslik, font=("Arial", self._px(20), "bold"),
             fg="#F0F000", bg="#1e1e1e"
         ).pack(pady=(self._px(6), self._px(10)))
 
@@ -2091,18 +2101,12 @@ class TetrisApp:
         self.root.bind_all("<Button-4>", _mouse_scroll)
         self.root.bind_all("<Button-5>", _mouse_scroll)
 
-        mod_tanimlari = [
-            ("40_satir", "40 SATIR — TOP 3", "#00F000"),
-            ("4_dakika", "4 DAKİKA — TOP 3", "#F0A000"),
-            ("sinirsiz", "SINIRSIZ — TOP 3", "#00F0F0"),
-        ]
         sira_renkleri = ["#FFD700", "#C0C0C0", "#CD7F32"]
-        baslik = f"{'#':<3} {'İSİM':<6} {'SATIR':<7} {'SKOR':<10} {'SÜRE'}"
+        baslik = f"{'#':<4} {'İSİM':<6} {'SATIR':<7} {'SKOR':<10} {'SÜRE'}"
 
-        for mod_kodu, mod_baslik, vurgu_renk in mod_tanimlari:
+        for mod_kodu, mod_baslik, vurgu_renk in secili_modlar:
             mod_skorlari = [k for k in skorlar if k.get("mod") == mod_kodu]
             mod_skorlari.sort(key=self._mod_skor_sirala_anahtari, reverse=True)
-            ilk_uc = mod_skorlari[:3]
 
             kart = tk.Frame(
                 icerik_frame, bg="#111111",
@@ -2121,26 +2125,27 @@ class TetrisApp:
                 font=("Courier", self._px(10), "bold"), fg="#aaaaaa", bg="#111111"
             ).pack(anchor="w")
             tk.Label(
-                kart, text="-" * 38,
+                kart, text="-" * 39,
                 font=("Courier", self._px(10)), fg="#333333", bg="#111111"
             ).pack(anchor="w")
 
-            if not ilk_uc:
+            if not mod_skorlari:
                 tk.Label(
                     kart, text="Henüz bu modda kaydedilmiş skor yok.",
                     font=("Arial", self._px(9)), fg="#777777", bg="#111111"
                 ).pack(anchor="w", pady=self._px(4))
             else:
-                for idx, kayit in enumerate(ilk_uc, start=1):
+                for idx, kayit in enumerate(mod_skorlari, start=1):
                     satir_txt = (
-                        f"{idx:<3} {kayit.get('isim', '---'):<6} "
+                        f"{idx:<4} {kayit.get('isim', '---'):<6} "
                         f"{kayit.get('satir', 0):<7} {kayit.get('skor', 0):<10} "
                         f"{kayit.get('sure', '-')}"
                     )
+                    satir_renk = sira_renkleri[idx - 1] if idx <= 3 else "white"
                     tk.Label(
                         kart, text=satir_txt,
                         font=("Courier", self._px(10), "bold" if idx == 1 else "normal"),
-                        fg=sira_renkleri[idx - 1], bg="#111111"
+                        fg=satir_renk, bg="#111111"
                     ).pack(anchor="w", pady=self._px(2))
 
         scroll_canvas.update_idletasks()
@@ -3131,7 +3136,7 @@ class TetrisApp:
             sure_str = self.sure_formatla(self.gecen_sure_sn)
             self.skor_kaydet(girilen, self.oyun_modu, self.skor, self.silinen_satir, sure_str)
             modal.destroy()
-            self.skor_tablosu_menusu()
+            self.skor_tablosu_menusu(filtre_mod=self.oyun_modu)
 
         modal.protocol("WM_DELETE_WINDOW", kaydet_ve_kapat)
         entry.bind("<Return>", kaydet_ve_kapat)
