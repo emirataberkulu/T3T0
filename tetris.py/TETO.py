@@ -1541,6 +1541,8 @@ class TetrisApp:
         self.pause_ayarlari_acik = False
         self.aktif_oyun_ekrani = False
         self.tuslari_coz()
+        for scroll_ev in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            self.root.unbind_all(scroll_ev)
         for widget in self.container.winfo_children():
             widget.destroy()
 
@@ -1996,6 +1998,12 @@ class TetrisApp:
         except Exception:
             return []
 
+    def _mod_skor_sirala_anahtari(self, kayit):
+        mod = kayit.get("mod")
+        if mod == "4_dakika":
+            return (kayit.get("satir", 0), kayit.get("skor", 0))
+        return (kayit.get("skor", 0), kayit.get("satir", 0))
+
     def skor_kaydet(self, isim, mod, skor, satir, sure_str):
         skorlar = self.skorlari_yukle()
         skorlar.append({
@@ -2005,10 +2013,22 @@ class TetrisApp:
             "satir": satir,
             "sure": sure_str
         })
-        skorlar.sort(key=lambda x: (x["satir"] if x["mod"] == "4_dakika" else x["skor"]), reverse=True)
-        skorlar = skorlar[:15]
+        # Her oyun modunun kendi ilk skorlarını koru
+        gruplar = {}
+        for kayit in skorlar:
+            gruplar.setdefault(kayit.get("mod", "sinirsiz"), []).append(kayit)
+
+        yeni_skorlar = []
+        for mod_adi in ("40_satir", "4_dakika", "sinirsiz"):
+            mod_listesi = gruplar.pop(mod_adi, [])
+            mod_listesi.sort(key=self._mod_skor_sirala_anahtari, reverse=True)
+            yeni_skorlar.extend(mod_listesi[:10])
+        for mod_listesi in gruplar.values():
+            mod_listesi.sort(key=self._mod_skor_sirala_anahtari, reverse=True)
+            yeni_skorlar.extend(mod_listesi[:10])
+
         with open(SKOR_DOSYASI, "w", encoding="utf-8") as f:
-            json.dump(skorlar, f, ensure_ascii=False, indent=2)
+            json.dump(yeni_skorlar, f, ensure_ascii=False, indent=2)
 
     def skor_tablosu_menusu(self):
         self.ekrani_temizle()
@@ -2016,34 +2036,115 @@ class TetrisApp:
         self.container.configure(bg='#1e1e1e', padx=self._px(20), pady=self._px(20))
 
         tk.Label(
-            self.container, text="SKOR TABLOSU", font=("Arial", self._px(20), "bold"),
+            self.container, text="TOP 3 SKOR", font=("Arial", self._px(20), "bold"),
             fg="#F0F000", bg="#1e1e1e"
-        ).pack(pady=(self._px(10), self._px(15)))
+        ).pack(pady=(self._px(6), self._px(10)))
 
         skorlar = self.skorlari_yukle()
-        liste_frame = tk.Frame(self.container, bg="#111111", padx=self._px(15), pady=self._px(10))
-        liste_frame.pack(fill="both", expand=True)
 
-        baslik = f"{'#':<3} {'İSİM':<6} {'MOD':<11} {'SATIR':<7} {'SKOR':<8} {'SÜRE'}"
-        tk.Label(liste_frame, text=baslik, font=("Courier", self._px(10), "bold"), fg="#00F0F0", bg="#111111").pack(anchor="w")
-        tk.Label(liste_frame, text="-" * 46, font=("Courier", self._px(10)), fg="#444444", bg="#111111").pack(anchor="w")
+        dis_cerceve = tk.Frame(self.container, bg="#1e1e1e")
+        dis_cerceve.pack(fill="both", expand=True)
 
-        mod_etiketleri = {
-            "40_satir": "40 Satır",
-            "4_dakika": "4 Dakika",
-            "sinirsiz": "Sınırsız"
-        }
+        scroll_canvas = tk.Canvas(
+            dis_cerceve,
+            width=self._px(450),
+            height=self._px(320),
+            bg="#1e1e1e",
+            highlightthickness=0,
+            bd=0
+        )
+        scrollbar = tk.Scrollbar(dis_cerceve, orient="vertical", command=scroll_canvas.yview)
+        scroll_canvas.configure(yscrollcommand=scrollbar.set)
 
-        if not skorlar:
+        scrollbar.pack(side="right", fill="y")
+        scroll_canvas.pack(side="left", fill="both", expand=True)
+
+        icerik_frame = tk.Frame(scroll_canvas, bg="#1e1e1e")
+        icerik_pencere = scroll_canvas.create_window((0, 0), window=icerik_frame, anchor="nw")
+
+        def _scroll_bolgesi_guncelle(event=None):
+            if scroll_canvas.winfo_exists():
+                scroll_canvas.configure(scrollregion=scroll_canvas.bbox("all"))
+
+        def _canvas_genislik_guncelle(event):
+            if scroll_canvas.winfo_exists():
+                scroll_canvas.itemconfigure(icerik_pencere, width=event.width)
+
+        icerik_frame.bind("<Configure>", _scroll_bolgesi_guncelle)
+        scroll_canvas.bind("<Configure>", _canvas_genislik_guncelle)
+
+        def _mouse_scroll(event):
+            if not scroll_canvas.winfo_exists() or self.mevcut_ekran != "skorlar":
+                return
+            ilk, son = scroll_canvas.yview()
+            if ilk <= 0.0 and son >= 1.0:
+                return
+            if getattr(event, "num", None) == 4:
+                scroll_canvas.yview_scroll(-1, "units")
+            elif getattr(event, "num", None) == 5:
+                scroll_canvas.yview_scroll(1, "units")
+            elif getattr(event, "delta", 0):
+                adim = -1 if event.delta > 0 else 1
+                scroll_canvas.yview_scroll(adim, "units")
+
+        self.root.bind_all("<MouseWheel>", _mouse_scroll)
+        self.root.bind_all("<Button-4>", _mouse_scroll)
+        self.root.bind_all("<Button-5>", _mouse_scroll)
+
+        mod_tanimlari = [
+            ("40_satir", "40 SATIR — TOP 3", "#00F000"),
+            ("4_dakika", "4 DAKİKA — TOP 3", "#F0A000"),
+            ("sinirsiz", "SINIRSIZ — TOP 3", "#00F0F0"),
+        ]
+        sira_renkleri = ["#FFD700", "#C0C0C0", "#CD7F32"]
+        baslik = f"{'#':<3} {'İSİM':<6} {'SATIR':<7} {'SKOR':<10} {'SÜRE'}"
+
+        for mod_kodu, mod_baslik, vurgu_renk in mod_tanimlari:
+            mod_skorlari = [k for k in skorlar if k.get("mod") == mod_kodu]
+            mod_skorlari.sort(key=self._mod_skor_sirala_anahtari, reverse=True)
+            ilk_uc = mod_skorlari[:3]
+
+            kart = tk.Frame(
+                icerik_frame, bg="#111111",
+                highlightthickness=self._px(1), highlightbackground=vurgu_renk,
+                padx=self._px(14), pady=self._px(10)
+            )
+            kart.pack(fill="x", padx=(0, self._px(8)), pady=self._px(6))
+
             tk.Label(
-                liste_frame, text="\nHenüz kaydedilmiş skor yok.\n",
-                font=("Arial", self._px(10)), fg="#888888", bg="#111111"
-            ).pack()
-        else:
-            for idx, kayit in enumerate(skorlar[:10], start=1):
-                mod_ad = mod_etiketleri.get(kayit["mod"], kayit["mod"])
-                satir_txt = f"{idx:<3} {kayit['isim']:<6} {mod_ad:<11} {kayit['satir']:<7} {kayit['skor']:<8} {kayit.get('sure', '-')}"
-                tk.Label(liste_frame, text=satir_txt, font=("Courier", self._px(10)), fg="white", bg="#111111").pack(anchor="w", pady=self._px(2))
+                kart, text=mod_baslik,
+                font=("Arial", self._px(12), "bold"), fg=vurgu_renk, bg="#111111"
+            ).pack(anchor="w", pady=(0, self._px(4)))
+
+            tk.Label(
+                kart, text=baslik,
+                font=("Courier", self._px(10), "bold"), fg="#aaaaaa", bg="#111111"
+            ).pack(anchor="w")
+            tk.Label(
+                kart, text="-" * 38,
+                font=("Courier", self._px(10)), fg="#333333", bg="#111111"
+            ).pack(anchor="w")
+
+            if not ilk_uc:
+                tk.Label(
+                    kart, text="Henüz bu modda kaydedilmiş skor yok.",
+                    font=("Arial", self._px(9)), fg="#777777", bg="#111111"
+                ).pack(anchor="w", pady=self._px(4))
+            else:
+                for idx, kayit in enumerate(ilk_uc, start=1):
+                    satir_txt = (
+                        f"{idx:<3} {kayit.get('isim', '---'):<6} "
+                        f"{kayit.get('satir', 0):<7} {kayit.get('skor', 0):<10} "
+                        f"{kayit.get('sure', '-')}"
+                    )
+                    tk.Label(
+                        kart, text=satir_txt,
+                        font=("Courier", self._px(10), "bold" if idx == 1 else "normal"),
+                        fg=sira_renkleri[idx - 1], bg="#111111"
+                    ).pack(anchor="w", pady=self._px(2))
+
+        scroll_canvas.update_idletasks()
+        scroll_canvas.configure(scrollregion=scroll_canvas.bbox("all"))
 
         tk.Button(
             self.container, text="← ANA MENÜ", command=self.ana_menuyu_goster,
