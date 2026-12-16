@@ -244,6 +244,7 @@ class SesYoneticisi:
     def __init__(self):
         self.temp_dir = tempfile.gettempdir()
         self.onbellek = {}
+        self.sfx_pygame_cache = {}
         self.ses_sayaci = 0
         self.bulunan_dosyalar = {}
         self.ornek_hizi_cache = {}
@@ -875,11 +876,22 @@ class SesYoneticisi:
                 alias = f"t3t0_sfx_{self.ses_sayaci % 16}" if benzersiz_alias else "t3t0_single"
                 mci = ctypes.windll.winmm.mciSendStringW
                 mci(f"close {alias}", None, 0, 0)
-                mci(f'open "{tam_yol}" type mpegvideo alias {alias}', None, 0, 0)
-                if abs(hiz_carpani - 1.0) > 0.01:
-                    mci_hiz = int(1000 * hiz_carpani)
-                    mci(f"set {alias} speed {mci_hiz}", None, 0, 0)
-                mci(f"play {alias}", None, 0, 0)
+                rc_open = mci(f'open "{tam_yol}" type mpegvideo alias {alias}', None, 0, 0)
+                if rc_open == 0:
+                    if abs(hiz_carpani - 1.0) > 0.01:
+                        mci_hiz = int(1000 * hiz_carpani)
+                        mci(f"set {alias} speed {mci_hiz}", None, 0, 0)
+                    rc_play = mci(f"play {alias}", None, 0, 0)
+                    if rc_play == 0:
+                        return
+                    mci(f"close {alias}", None, 0, 0)
+
+                if self.pygame_hazir and abs(hiz_carpani - 1.0) <= 0.01:
+                    ses_obj = self.sfx_pygame_cache.get(tam_yol)
+                    if ses_obj is None:
+                        ses_obj = pygame.mixer.Sound(tam_yol)
+                        self.sfx_pygame_cache[tam_yol] = ses_obj
+                    ses_obj.play()
             else:
                 if abs(hiz_carpani - 1.0) > 0.01 and subprocess.call(["which", "ffplay"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0:
                     yeni_rate = int(44100 * hiz_carpani)
@@ -990,6 +1002,11 @@ class TetrisApp:
         self.dongu_id = None
         self.zamanlayici_id = None
         self.combo_temizle_id = None
+        self.sarsinti_id = None
+        self.kirilma_anim_id = None
+        self.kirilma_parcalari = []
+        self.kirilma_catlaklari = []
+        self.kirilma_kaynak_hucreler = []
         self.aktif_oyun_ekrani = False
         self.pause_overlay = None
         self.pause_ayarlari_acik = False
@@ -1508,6 +1525,16 @@ class TetrisApp:
         if self.combo_temizle_id:
             self.root.after_cancel(self.combo_temizle_id)
             self.combo_temizle_id = None
+        if self.sarsinti_id:
+            self.root.after_cancel(self.sarsinti_id)
+            self.sarsinti_id = None
+        if self.kirilma_anim_id:
+            self.root.after_cancel(self.kirilma_anim_id)
+            self.kirilma_anim_id = None
+        self.sarsinti_aktif = False
+        self.kirilma_parcalari = []
+        self.kirilma_catlaklari = []
+        self.kirilma_kaynak_hucreler = []
         self.sakuya_zaman_intro_adimi = 0
         self.za_warudo_tema_aktif = False
         self.pause_overlay = None
@@ -2062,7 +2089,7 @@ class TetrisApp:
         self.board_holder = tk.Frame(
             self.oyun_alani,
             width=GENISLIK * self.kare_boyutu + self._px(16),
-            height=YUKSEKLIK * self.kare_boyutu + self._px(4),
+            height=YUKSEKLIK * self.kare_boyutu + self._px(16),
             bg='#1e1e1e'
         )
         self.board_holder.grid(row=0, column=0, rowspan=4)
@@ -2076,7 +2103,7 @@ class TetrisApp:
             highlightthickness=self._px(2),
             highlightbackground='#444444'
         )
-        self.canvas.place(x=self._px(6), y=0)
+        self.canvas.place(x=self._px(6), y=self._px(6))
 
         self.info_frame = tk.Frame(self.oyun_alani, bg='#1e1e1e', padx=self._px(15))
         self.info_frame.grid(row=0, column=1, sticky="n")
@@ -2183,6 +2210,9 @@ class TetrisApp:
         self.animasyon_aktif = False
         self.sarsinti_aktif = False
         self.iz_efekti = []
+        self.kirilma_parcalari = []
+        self.kirilma_catlaklari = []
+        self.kirilma_kaynak_hucreler = []
 
         # Spell 1: Master Spark (Z)
         self.master_spark_hazir_zamani = 0.0
@@ -2619,15 +2649,117 @@ class TetrisApp:
 
         self.zamanlayici_id = self.root.after(100, self.sure_guncelle)
 
-    def ekran_salla(self, yon, adim=0):
+    def ekran_salla(self, yon=1, adim=0, eksen="x", ofset_listesi=None):
+        """Tahta tuvalini yatay veya dikey yönde kısa süreli sarsar."""
         if not self.aktif_oyun_ekrani:
             return
-        ofsetler = [self._px(4) * yon, -self._px(3) * yon, self._px(2) * yon, 0]
-        if adim < len(ofsetler):
-            self.canvas.place(x=self._px(6) + ofsetler[adim], y=0)
-            self.root.after(28, lambda: self.ekran_salla(yon, adim + 1))
+        if adim == 0 and self.sarsinti_id:
+            self.root.after_cancel(self.sarsinti_id)
+            self.sarsinti_id = None
+
+        if ofset_listesi is None:
+            if eksen == "y":
+                ofset_listesi = [self._px(3) * yon, -self._px(2) * yon, self._px(1) * yon, 0]
+            else:
+                ofset_listesi = [self._px(4) * yon, -self._px(3) * yon, self._px(2) * yon, 0]
+
+        base_x = self._px(6)
+        base_y = self._px(6)
+        if adim < len(ofset_listesi):
+            dx = ofset_listesi[adim] if eksen == "x" else 0
+            dy = ofset_listesi[adim] if eksen == "y" else 0
+            self.canvas.place(x=base_x + dx, y=base_y + dy)
+            self.sarsinti_id = self.root.after(
+                28,
+                lambda: self.ekran_salla(yon, adim + 1, eksen=eksen, ofset_listesi=ofset_listesi)
+            )
         else:
+            self.canvas.place(x=base_x, y=base_y)
             self.sarsinti_aktif = False
+            self.sarsinti_id = None
+
+    def _kirilma_hazirla(self, dolu_satirlar):
+        """4 satırlık Tetris temizlemesi öncesi hücre renklerini ve çatlak çizgilerini hazırlar."""
+        self.kirilma_kaynak_hucreler = [
+            (x, y, self.tahta[y][x])
+            for y in dolu_satirlar
+            for x in range(GENISLIK)
+            if self.tahta[y][x] is not None
+        ]
+        self.kirilma_catlaklari = []
+        for satir_y in dolu_satirlar:
+            nokta_sayisi = 6
+            px = 0.0
+            py = satir_y + random.uniform(0.25, 0.75)
+            for adim in range(1, nokta_sayisi + 1):
+                nx = (GENISLIK * adim) / nokta_sayisi
+                ny = satir_y + random.uniform(0.12, 0.88)
+                self.kirilma_catlaklari.append((px, py, nx, ny))
+                # Dikey/çapraz küçük kırık dallar
+                if adim < nokta_sayisi:
+                    dal_x = nx + random.uniform(-0.35, 0.35)
+                    dal_y = satir_y + (0.05 if ny > satir_y + 0.5 else 0.95)
+                    self.kirilma_catlaklari.append((nx, ny, dal_x, dal_y))
+                px, py = nx, ny
+
+    def _kirilma_patlat(self):
+        """4 satır patladığında blokları çevreye saçılan kırık parçalara dönüştürür."""
+        if not self.kirilma_kaynak_hucreler:
+            return
+        if self.kirilma_anim_id:
+            self.root.after_cancel(self.kirilma_anim_id)
+            self.kirilma_anim_id = None
+
+        parcalar = []
+        merkez_x = GENISLIK / 2.0
+        for cx, cy, renk in self.kirilma_kaynak_hucreler:
+            yon_x = (cx + 0.5 - merkez_x) / merkez_x
+            for _ in range(3):
+                parcalar.append({
+                    "x": cx + random.uniform(0.15, 0.85),
+                    "y": cy + random.uniform(0.15, 0.85),
+                    "vx": yon_x * random.uniform(0.10, 0.28) + random.uniform(-0.14, 0.14),
+                    "vy": random.uniform(-0.36, -0.06),
+                    "boyut": random.uniform(0.18, 0.34),
+                    "aci": random.uniform(0, math.tau),
+                    "d_aci": random.uniform(-0.38, 0.38),
+                    "renk": "#FFFFFF" if random.random() < 0.22 else renk,
+                    "yasam": 0,
+                    "max_yasam": random.randint(12, 17),
+                })
+
+        self.kirilma_kaynak_hucreler = []
+        self.kirilma_catlaklari = []
+        self.kirilma_parcalari = parcalar
+        self._kirilma_animasyonu_adim()
+
+    def _kirilma_animasyonu_adim(self):
+        """Kırılan blok parçacıklarının uçuş ve düşüş fiziğini günceller."""
+        if not self.aktif_oyun_ekrani:
+            self.kirilma_parcalari = []
+            self.kirilma_anim_id = None
+            return
+
+        if not self.duraklatildi:
+            kalan = []
+            for p in self.kirilma_parcalari:
+                p["yasam"] += 1
+                if p["yasam"] >= p["max_yasam"]:
+                    continue
+                p["x"] += p["vx"]
+                p["y"] += p["vy"]
+                p["vy"] += 0.045
+                p["vx"] *= 0.96
+                p["aci"] += p["d_aci"]
+                if -1.5 <= p["x"] <= GENISLIK + 1.5 and p["y"] <= YUKSEKLIK + 1.5:
+                    kalan.append(p)
+            self.kirilma_parcalari = kalan
+
+        self.ciz()
+        if self.kirilma_parcalari:
+            self.kirilma_anim_id = self.root.after(28, self._kirilma_animasyonu_adim)
+        else:
+            self.kirilma_anim_id = None
 
     def yeni_tas(self):
         self.kuyrugu_doldur()
@@ -2773,6 +2905,12 @@ class TetrisApp:
                 else:
                     self.ses_yoneticisi.oynat(self.combo_sayaci)
 
+            if len(dolu_satirlar) == 4:
+                self._kirilma_hazirla(dolu_satirlar)
+            else:
+                self.kirilma_catlaklari = []
+                self.kirilma_kaynak_hucreler = []
+
             self.animasyon_aktif = True
             self.satir_parlama_animasyonu(dolu_satirlar, adim=0)
         else:
@@ -2788,7 +2926,7 @@ class TetrisApp:
         if not self.aktif_oyun_ekrani:
             return
         if adim < 4:
-            renk = "#FFFFFF" if adim % 2 == 0 else "#333333"
+            renk = "#FFFFFF" if adim % 2 == 0 else ("#00F0F0" if len(dolu_satirlar) == 4 else "#333333")
             for satir_idx in dolu_satirlar:
                 for x in range(GENISLIK):
                     self.tahta[satir_idx][x] = renk
@@ -2812,6 +2950,13 @@ class TetrisApp:
             self.etiketleri_guncelle()
             self.animasyon_aktif = False
             self._4dk_muzik_durumu_guncelle()
+
+            self.sarsinti_aktif = True
+            if temizlenen == 4:
+                self.ekran_salla(1, eksen="y", ofset_listesi=[self._px(4), -self._px(3), self._px(2), -self._px(1), 0])
+                self._kirilma_patlat()
+            else:
+                self.ekran_salla(1, eksen="y")
 
             if self.oyun_modu == "40_satir" and self.silinen_satir >= 40:
                 self.ciz()
@@ -3420,6 +3565,35 @@ class TetrisApp:
             for x in range(GENISLIK):
                 if self.tahta[y][x]:
                     self.kare_ciz(self.canvas, x, y, self.tahta[y][x], negatif=negatif)
+
+        if self.kirilma_catlaklari:
+            catlak_renk = self._renk_tersle('#111111') if negatif else '#111111'
+            parlak_catlak = self._renk_tersle('#00F0F0') if negatif else '#00F0F0'
+            for x1, y1, x2, y2 in self.kirilma_catlaklari:
+                self.canvas.create_line(
+                    x1 * kb, y1 * kb, x2 * kb, y2 * kb,
+                    fill=catlak_renk, width=self._px(3)
+                )
+                self.canvas.create_line(
+                    x1 * kb, y1 * kb, x2 * kb, y2 * kb,
+                    fill=parlak_catlak, width=self._px(1)
+                )
+
+        if self.kirilma_parcalari:
+            kenar_renk = self._renk_tersle('#FFFFFF') if negatif else '#111111'
+            for p in self.kirilma_parcalari:
+                oran = max(0.2, 1.0 - (p["yasam"] / p["max_yasam"]))
+                r = p["boyut"] * kb * oran
+                cx = p["x"] * kb
+                cy = p["y"] * kb
+                aci = p["aci"]
+                noktalar = []
+                for k in range(4):
+                    a = aci + k * (math.pi / 2.0) + (0.35 if k % 2 == 0 else -0.25)
+                    uzunluk = r * (1.15 if k % 2 == 0 else 0.72)
+                    noktalar.extend([cx + math.cos(a) * uzunluk, cy + math.sin(a) * uzunluk])
+                dolgu = self._renk_tersle(p["renk"]) if negatif else p["renk"]
+                self.canvas.create_polygon(noktalar, fill=dolgu, outline=kenar_renk, width=self._px(1))
 
         if not self.oyun_bitti and (not self.animasyon_aktif or getattr(self, "sakuya_zaman_intro_adimi", 0) > 0) and hasattr(self, 'aktif_sekil'):
             hayalet_y = self.hayalet_y_hesapla()
